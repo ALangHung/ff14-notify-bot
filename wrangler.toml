@@ -1,0 +1,24 @@
+name = "ff14-notify-bot"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# 每分鐘喚醒一次：規劃該發的通知、從 outbox 分批發送（時間一律為 UTC）
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ff14-notify"
+database_id = "9b1ad908-8f7a-4720-bc92-aa3bca95d6cf"
+migrations_dir = "migrations"
+
+[vars]
+# Workers Free 方案：每次執行最多 50 個外部請求、50 次 D1 查詢，這裡保留一點餘裕
+# 升級 Workers Paid 後可以調高
+MAX_SUBREQUESTS = "45"
+MAX_D1_QUERIES = "45"
+# 每次 Cron 最多處理幾筆 outbox
+SEND_BATCH_LIMIT = "20"
+
+# 機密值請用 `wrangler secret put <NAME>` 設定，不要寫在這裡：
+#   DISCORD_APP_ID、DISCORD_PUBLIC_KEY、DISCORD_TOKEN、ERROR_WEBHOOK_URL
