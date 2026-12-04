@@ -216,13 +216,13 @@ describe('斜線指令', () => {
       const r1 = await dispatch(admin('edition', edition), d);
       // 現在（12/3）在 11/29 開始的那一屆的領獎期間
       expect(r1.data?.content).toContain('本屆（2026-11-28 23:00 (UTC+8) 開始）是第 828 次萌寵之王大賽');
-      expect(r1.data?.content).toContain('下一屆（第 829 次）：2026-12-06 23:00 (UTC+8)');
+      expect(r1.data?.content).toContain('下一屆第 829 次：2026-12-06 23:00 (UTC+8)');
       expect(shim.rows("SELECT edition_no FROM event_config WHERE event = 'verminion'")).toEqual([{ edition_no: 828 }]);
 
       // 使用者的 /status 也會顯示次數
       await dispatch(command('verminion', { name: 'on' }), d);
       const st = await dispatch(command('status'), d);
-      expect(st.data?.content).toContain('本屆（第 828 次）領取／處理期到 <t:');
+      expect(st.data?.content).toContain('本屆第 828 次領取期到 <t:');
     });
 
     it('/admin timezone：只改變管理回覆的時間顯示', async () => {
@@ -241,8 +241,8 @@ describe('斜線指令', () => {
       const show = await dispatch(admin('show'), d);
       expect(show.data?.content).toContain('**萌寵之王大賽**：起算 2026-12-07 00:00 (UTC+9)，每 8 天一輪');
       expect(show.data?.content).not.toContain('尚未設定次數');
-      expect(show.data?.content).toContain('本屆（第 828 次）2026-11-29 00:00 (UTC+9) 開始');
-      expect(show.data?.content).toContain('下一屆（第 829 次）：2026-12-07 00:00 (UTC+9)');
+      expect(show.data?.content).toContain('本屆第 828 次 2026-11-29 00:00 (UTC+9) 開始');
+      expect(show.data?.content).toContain('下一屆第 829 次：2026-12-07 00:00 (UTC+9)');
       expect(show.data?.content).toContain('管理回覆時區：`Asia/Tokyo`');
 
       // 使用者的回覆仍然只用 Discord 時間戳記

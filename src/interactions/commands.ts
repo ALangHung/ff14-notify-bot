@@ -211,15 +211,16 @@ async function cycleSummary(cfg: EventConfig, uid: string, deps: Deps): Promise<
   const statusText = status ? `你的狀態：${STATUS_LABEL[status]}` : '你還沒收到本屆通知';
   if (deps.now < askEnd) return `本屆${editionTag(cfg, n)}進行中，${ts(askEnd, 'f')} 截止。${statusText}。`;
   if (deps.now >= claimStart && deps.now < claimEnd) {
-    return `本屆${editionTag(cfg, n)}領取／處理期到 ${ts(claimEnd, 'f')}。${statusText}。`;
+    const period = cfg.event === 'verminion' ? '領取期' : '處理期';
+    return `本屆${editionTag(cfg, n)}${period}到 ${ts(claimEnd, 'f')}。${statusText}。`;
   }
   return `下一屆${editionTag(cfg, n + 1)} ${ts(cycleStart(cfg, n + 1), 'f')} 開始。`;
 }
 
-/** 有設定屆數時回傳「（第 829 次）」，否則空字串 */
+/** 有設定屆數時回傳「第 829 次」，否則空字串 */
 function editionTag(cfg: EventConfig, cycleNo: number): string {
   const e = editionOf(cfg, cycleNo);
-  return e === null ? '' : `（第 ${e} 次）`;
+  return e === null ? '' : `第 ${e} 次`;
 }
 
 /* ---------- 自動完成 ---------- */
@@ -338,9 +339,9 @@ const STAGE_NAME: Record<string, string> = {
 function describeCycle(cfg: EventConfig, now: number, fmt: (t: number) => string): string {
   const n = cycleNoAt(cfg, now)!;
   const rows = stageTimes(cfg, n).map((st) => `・${STAGE_NAME[st.stage.id] ?? st.stage.id}：${fmt(st.startAt)}`);
-  // 只有萌寵之王大賽設定次數後才顯示「（第 N 次）」，不顯示程式內部的屆數編號
+  // 只有萌寵之王大賽設定次數後才顯示「第 N 次」，不顯示程式內部的屆數編號
   return [
-    `本屆${editionTag(cfg, n) || ' '}${fmt(cycleStart(cfg, n))} 開始：`,
+    `本屆${editionTag(cfg, n)} ${fmt(cycleStart(cfg, n))} 開始：`,
     ...rows,
     `下一屆${editionTag(cfg, n + 1)}：${fmt(cycleStart(cfg, n + 1))}`,
   ].join('\n');
