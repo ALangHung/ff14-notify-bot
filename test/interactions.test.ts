@@ -177,8 +177,132 @@ describe('斜線指令', () => {
         ...d,
         adminUserIds: new Set(['u1']),
       });
-      expect(r.data?.content).toContain('已設定萌寵大戰的起算時間：2026-12-01 16:00 (UTC+8)');
+      expect(r.data?.content).toContain('已設定萌寵之王大賽的起算時間：2026-12-01 16:00 (UTC+8)');
       expect(r.data?.content).toContain('下一屆：2026-12-09 16:00 (UTC+8)');
+    });
+
+    it('房屋抽籤的管理回覆不顯示屆數，也不提示設定次數', async () => {
+      const { deps: base } = deps();
+      const d = { ...base, adminUserIds: new Set(['u1']) };
+      const r = await dispatch(
+        command('admin', { name: 'anchor', options: [{ name: 'event', type: 3, value: 'lottery' }, { name: 'start', type: 3, value: '2026-12-05 00:00' }] }, asUser('u1')),
+        d,
+      );
+      expect(r.data?.content).toContain('本屆 2026-11-26 00:00 (UTC+8) 開始：'); // 現在是 12/3，本屆是 11/26 開始的那一屆
+      expect(r.data?.content).not.toMatch(/第 -?\d+ 屆/);
+      const show = await dispatch(command('admin', { name: 'show' }, asUser('u1')), d);
+      const lottery = show.data?.content?.split('\n\n').find((p) => p.startsWith('**房屋抽籤**')) ?? '';
+      expect(lottery).toContain('起算 2026-12-05 00:00 (UTC+8)');
+      expect(lottery).not.toContain('第');
+      expect(lottery).not.toContain('/admin edition');
+    });
+
+    const admin = (sub: string, options: { name: string; type: number; value: string | number }[] = []) =>
+      command('admin', { name: sub, options }, asUser('u1'));
+    const anchorJst = [
+      { name: 'event', type: 3, value: 'verminion' },
+      { name: 'start', type: 3, value: '2026-12-07T00:00+09:00' },
+    ];
+
+    it('/admin edition：要先設定起算時間；設定後本屆和下一屆都顯示次數', async () => {
+      const { shim, deps: base } = deps();
+      const d = { ...base, adminUserIds: new Set(['u1']) };
+      const edition = [{ name: 'number', type: 4, value: 828 }];
+
+      const r0 = await dispatch(admin('edition', edition), d);
+      expect(r0.data?.content).toContain('請先用 `/admin anchor`');
+
+      await dispatch(admin('anchor', anchorJst), d);
+      const r1 = await dispatch(admin('edition', edition), d);
+      // 現在（12/3）在 11/29 開始的那一屆的領獎期間
+      expect(r1.data?.content).toContain('本屆（2026-11-28 23:00 (UTC+8) 開始）是第 828 次萌寵之王大賽');
+      expect(r1.data?.content).toContain('下一屆（第 829 次）：2026-12-06 23:00 (UTC+8)');
+      expect(shim.rows("SELECT edition_no FROM event_config WHERE event = 'verminion'")).toEqual([{ edition_no: 828 }]);
+
+      // 使用者的 /status 也會顯示次數
+      await dispatch(command('verminion', { name: 'on' }), d);
+      const st = await dispatch(command('status'), d);
+      expect(st.data?.content).toContain('本屆（第 828 次）領取／處理期到 <t:');
+    });
+
+    it('/admin timezone：只改變管理回覆的時間顯示', async () => {
+      const { shim, deps: base } = deps();
+      const d = { ...base, adminUserIds: new Set(['u1']) };
+
+      const bad = await dispatch(admin('timezone', [{ name: 'tz', type: 3, value: 'Mars/Base' }]), d);
+      expect(bad.data?.content).toContain('無法辨識的時區');
+      expect(shim.rows('SELECT key FROM settings')).toEqual([]);
+
+      const ok = await dispatch(admin('timezone', [{ name: 'tz', type: 3, value: 'asia/tokyo' }]), d);
+      expect(ok.data?.content).toContain('`Asia/Tokyo`');
+
+      await dispatch(admin('anchor', anchorJst), d);
+      await dispatch(admin('edition', [{ name: 'number', type: 4, value: 828 }]), d);
+      const show = await dispatch(admin('show'), d);
+      expect(show.data?.content).toContain('**萌寵之王大賽**：起算 2026-12-07 00:00 (UTC+9)，每 8 天一輪');
+      expect(show.data?.content).not.toContain('尚未設定次數');
+      expect(show.data?.content).toContain('本屆（第 828 次）2026-11-29 00:00 (UTC+9) 開始');
+      expect(show.data?.content).toContain('下一屆（第 829 次）：2026-12-07 00:00 (UTC+9)');
+      expect(show.data?.content).toContain('管理回覆時區：`Asia/Tokyo`');
+
+      // 使用者的回覆仍然只用 Discord 時間戳記
+      await dispatch(command('verminion', { name: 'on' }), d);
+      const st = await dispatch(command('status'), d);
+      expect(st.data?.content).not.toContain('UTC');
+    });
+
+    it('/admin anchor 的 timezone 參數：指定時區解讀 start，不能和 start 自帶的時區同時使用', async () => {
+      const { shim, deps: base } = deps();
+      const d = { ...base, adminUserIds: new Set(['u1']) };
+      const anchorOf = () => shim.rows<{ anchor: number }>("SELECT anchor FROM event_config WHERE event = 'verminion'")[0]?.anchor;
+      const ev = { name: 'event', type: 3, value: 'verminion' };
+
+      const r = await dispatch(
+        admin('anchor', [ev, { name: 'start', type: 3, value: '2026-12-07 00:00' }, { name: 'timezone', type: 3, value: 'Asia/Tokyo' }]),
+        d,
+      );
+      expect(anchorOf()).toBe(Date.UTC(2026, 11, 6, 15, 0) / 1000);
+      expect(r.data?.content).toContain('輸入：2026-12-07 00:00（Asia/Tokyo）');
+
+      const both = await dispatch(
+        admin('anchor', [ev, { name: 'start', type: 3, value: '2026-12-08T00:00+09:00' }, { name: 'timezone', type: 3, value: 'UTC' }]),
+        d,
+      );
+      expect(both.data?.content).toContain('請擇一');
+      const bad = await dispatch(
+        admin('anchor', [ev, { name: 'start', type: 3, value: '2026-12-08 00:00' }, { name: 'timezone', type: 3, value: 'Mars/Base' }]),
+        d,
+      );
+      expect(bad.data?.content).toContain('無法辨識的時區');
+      expect(anchorOf()).toBe(Date.UTC(2026, 11, 6, 15, 0) / 1000); // 沒被改掉
+    });
+
+    it('時區選項的自動完成', async () => {
+      const { deps: d } = deps();
+      const r = await dispatch(
+        {
+          id: 'i',
+          type: InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE,
+          token: 't',
+          user: { id: 'u1' },
+          data: {
+            name: 'admin',
+            options: [
+              {
+                name: 'anchor',
+                type: 1,
+                options: [
+                  { name: 'event', type: 3, value: 'verminion' },
+                  { name: 'timezone', type: 3, value: 'tok', focused: true },
+                ],
+              },
+            ],
+          },
+        },
+        d,
+      );
+      expect(r.type).toBe(ResponseType.AUTOCOMPLETE_RESULT);
+      expect(r.data?.choices?.[0]).toEqual({ name: 'Asia/Tokyo (UTC+9)', value: 'Asia/Tokyo' });
     });
 
     it('解析 ADMIN_USER_IDS', () => {

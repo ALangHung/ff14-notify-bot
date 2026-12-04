@@ -1,5 +1,5 @@
 /**
- * 週期活動引擎：萌寵大戰、房屋抽籤共用。
+ * 週期活動引擎：萌寵之王大賽、房屋抽籤共用。
  * 每一屆從 anchor + cycleNo × period 開始，依 stages 設定在不同時間點通知不同對象。
  */
 export const EVENTS = ['verminion', 'lottery'] as const;
@@ -22,15 +22,23 @@ export interface StageDef {
   after?: string;
 }
 
+/** 遊戲裡的屆數：ref 這個時間點所在的那一屆是第 no 次 */
+export interface Edition {
+  no: number;
+  ref: number;
+}
+
 export interface EventConfig {
   event: EventId;
   anchor: number | null;
   periodSec: number;
   stages: StageDef[];
+  /** 只有萌寵之王大賽會設定；沒設定時通知不顯示「第幾次」 */
+  edition?: Edition | null;
 }
 
 export const EVENT_LABEL: Record<EventId, string> = {
-  verminion: '萌寵大戰',
+  verminion: '萌寵之王大賽',
   lottery: '房屋抽籤',
 };
 
@@ -88,6 +96,34 @@ export function validateConfig(cfg: EventConfig): string[] {
 export function cycleNoAt(cfg: EventConfig, t: number): number | null {
   if (cfg.anchor === null) return null;
   return Math.floor((t - cfg.anchor) / cfg.periodSec);
+}
+
+/**
+ * 第 cycleNo 屆是遊戲裡的第幾次；沒設定屆數時回傳 null。
+ * ref 記的是設定當下那一屆的中間點，anchor 微調（少於半個週期）時對應關係不變。
+ */
+export function editionOf(cfg: EventConfig, cycleNo: number): number | null {
+  // 只有萌寵之王大賽有遊戲裡的次數；房屋抽籤即使資料庫有值也不顯示
+  if (!hasEdition(cfg.event) || !cfg.edition) return null;
+  const refCycle = cycleNoAt(cfg, cfg.edition.ref);
+  if (refCycle === null) return null;
+  return cfg.edition.no + (cycleNo - refCycle);
+}
+
+/** 有「第幾次」的活動（可以用 /admin edition 設定） */
+export function hasEdition(event: EventId): boolean {
+  return event === 'verminion';
+}
+
+/** 設定屆數用：讓 cycleNo 這一屆成為第 no 次 */
+export function makeEdition(cfg: EventConfig, cycleNo: number, no: number): Edition {
+  return { no, ref: cycleStart(cfg, cycleNo) + Math.floor(cfg.periodSec / 2) };
+}
+
+/** 活動名稱，有屆數時加上「第 N 次」，例如「第829次萌寵之王大賽」 */
+export function eventName(cfg: EventConfig, cycleNo: number): string {
+  const n = editionOf(cfg, cycleNo);
+  return n === null ? EVENT_LABEL[cfg.event] : `第${n}次${EVENT_LABEL[cfg.event]}`;
 }
 
 export function cycleStart(cfg: EventConfig, cycleNo: number): number {

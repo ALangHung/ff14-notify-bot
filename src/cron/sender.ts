@@ -1,11 +1,12 @@
 import type { Budget } from '../budget';
 import type { CycleStatus, LeveRow } from '../db/repo';
-import { EVENT_LABEL, cycleStart, findStage, isEventId, type EventConfig, type EventId } from '../domain/cycles';
+import { EVENT_LABEL, cycleStart, eventName, findStage, isEventId, type EventConfig, type EventId } from '../domain/cycles';
 import { leveCountAt } from '../domain/leve';
 import { cyclePanel, levePanel } from '../discord/panels';
 import { DiscordError, type ApiResult, type DiscordApi } from '../discord/rest';
 import type { MessageBody } from '../discord/types';
 import type { ErrorReporter } from '../discord/webhook';
+import { formatTw } from '../time';
 
 export const MAX_ATTEMPTS = 5;
 
@@ -119,10 +120,14 @@ export async function sendPending(deps: SendDeps): Promise<SendSummary> {
   const dmCache = new Map<string, string>();
   for (const r of rows) if (r.dm_channel_id) dmCache.set(r.user_id, r.dm_channel_id);
 
-  const describe = (r: OutboxRow) =>
-    r.event === 'leve'
-      ? `理符／${r.stage === 'cap90' ? '≥90' : '門檻'}`
-      : `${isEventId(r.event) ? EVENT_LABEL[r.event] : r.event}／${r.stage}／第 ${r.ref} 屆`;
+  // 錯誤回報用的通知說明：週期活動標出這屆的開始時間（萌寵之王大賽有設定次數時再加上第幾次），不顯示程式內部的屆數編號
+  const describe = (r: OutboxRow) => {
+    if (r.event === 'leve') return `理符／${r.stage === 'cap90' ? '≥90' : '門檻'}`;
+    if (!isEventId(r.event)) return `${r.event}／${r.stage}`;
+    const cfg = configs.get(r.event);
+    if (!cfg || cfg.anchor === null) return `${EVENT_LABEL[r.event]}／${r.stage}`;
+    return `${eventName(cfg, r.ref)}／${r.stage}／${formatTw(cycleStart(cfg, r.ref))} 開始的那一屆`;
+  };
 
   async function fail(r: OutboxRow, err: Extract<ApiResult<unknown>, { ok: false }>, reason: string) {
     const msg = `HTTP ${err.status}${err.code !== undefined ? ` / code ${err.code}` : ''}: ${err.message}`;

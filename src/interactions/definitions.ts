@@ -48,7 +48,7 @@ export const COMMANDS = [
       { type: SUB_COMMAND, name: 'off', description: '取消理符提醒' },
     ],
   },
-  { name: 'verminion', description: '萌寵大戰通知', ...ANYWHERE, options: onOff('萌寵大戰') },
+  { name: 'verminion', description: '萌寵之王大賽通知', ...ANYWHERE, options: onOff('萌寵之王大賽') },
   { name: 'lottery', description: '房屋抽籤通知', ...ANYWHERE, options: onOff('房屋抽籤') },
   { name: 'status', description: '查看我的所有訂閱', ...ANYWHERE },
   {
@@ -70,15 +70,50 @@ export const COMMANDS = [
             description: '活動',
             required: true,
             choices: [
-              { name: '萌寵大戰', value: 'verminion' },
+              { name: '萌寵之王大賽', value: 'verminion' },
               { name: '房屋抽籤', value: 'lottery' },
             ],
           },
           {
             type: STRING,
             name: 'start',
-            description: '任一屆的開始時間：台灣時間 YYYY-MM-DD HH:mm，或含時區的 ISO 8601',
+            description: '任一屆的開始時間，例如 2026/12/7 00:00（時區用 timezone 指定）',
             required: true,
+          },
+          {
+            type: STRING,
+            name: 'timezone',
+            description: 'start 的時區，沒填時為台灣時間（Asia/Taipei）；可輸入城市或「東京」搜尋',
+            required: false,
+            autocomplete: true,
+          },
+        ],
+      },
+      {
+        type: SUB_COMMAND,
+        name: 'edition',
+        description: '設定本屆是第幾次萌寵之王大賽（之後每屆自動加 1）',
+        options: [
+          {
+            type: INTEGER,
+            name: 'number',
+            description: '本屆（目前這一輪，包含比賽結束後的領獎期間）是第幾次',
+            required: true,
+            min_value: 1,
+          },
+        ],
+      },
+      {
+        type: SUB_COMMAND,
+        name: 'timezone',
+        description: '設定管理指令回覆的時區（不影響使用者的通知）',
+        options: [
+          {
+            type: STRING,
+            name: 'tz',
+            description: 'IANA 時區名稱，例如 Asia/Tokyo、Asia/Taipei、UTC；可輸入城市或「東京」搜尋',
+            required: true,
+            autocomplete: true,
           },
         ],
       },

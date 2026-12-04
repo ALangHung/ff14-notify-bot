@@ -65,7 +65,10 @@ function leveSection(): PreviewSection {
 
 function cycleSection(event: EventId): PreviewSection {
   // 示意用：本屆在 1 小時前開始
-  const cfg: EventConfig = { ...DEFAULT_CONFIGS[event], anchor: Math.floor(now / 3600) * 3600 - 3600 };
+  const anchor = Math.floor(now / 3600) * 3600 - 3600;
+  // 萌寵之王大賽示意「已設定次數」的樣子
+  const edition = event === 'verminion' ? { no: 829, ref: anchor + 1 } : null;
+  const cfg: EventConfig = { ...DEFAULT_CONFIGS[event], anchor, edition };
   const label = EVENT_LABEL[event];
   const messages: PreviewMessage[] = stageTimes(cfg, 0).map((st) => ({
     caption: STAGE_CAPTION[st.stage.id] ?? st.stage.id,
@@ -106,7 +109,7 @@ const html = renderPage(sections, {
   title: args.title!,
   botName: 'FF14通知機器人',
   timeZone: args.tz!,
-  note: `時間以 ${args.tz} 顯示。萌寵大戰、房屋抽籤以「本屆在 1 小時前開始」為例；面板內容由程式實際的面板函式產生。`,
+  note: `時間以 ${args.tz} 顯示。萌寵之王大賽、房屋抽籤以「本屆在 1 小時前開始」為例；面板內容由程式實際的面板函式產生。`,
 });
 const out = resolve(args.out!);
 mkdirSync(dirname(out), { recursive: true });

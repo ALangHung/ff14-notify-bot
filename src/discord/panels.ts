@@ -1,4 +1,4 @@
-import { EVENT_LABEL, findStage, kindDeadline, type EventConfig, type EventId } from '../domain/cycles';
+import { eventName, findStage, kindDeadline, type EventConfig, type EventId } from '../domain/cycles';
 import { LEVE_CAP, nextGrantAt } from '../domain/leve';
 import { ts } from '../time';
 import {
@@ -92,7 +92,8 @@ export function panel(color: number, title: string, body: string, buttons: Butto
 /* ---------- 週期活動面板 ---------- */
 
 interface StageText {
-  title: string;
+  /** name：活動名稱，萌寵之王大賽有設定屆數時會是「第829次萌寵之王大賽」 */
+  title: (name: string) => string;
   body: (t: { askEnd: number; claimEnd: number }) => string;
 }
 
@@ -101,41 +102,41 @@ const CLAIM_LABEL: Record<EventId, string> = { verminion: '已領取', lottery: 
 const TEXTS: Record<EventId, Record<string, StageText>> = {
   verminion: {
     open: {
-      title: '萌寵大戰開始了',
+      title: (name) => `${name}開始了`,
       body: ({ askEnd }) =>
         `本屆大賽已開始，${ts(askEnd, 'f')}（${ts(askEnd, 'R')}）結束。\n要參加請按「已參加」，不參加請按「忽略」。`,
     },
     open_remind: {
-      title: '萌寵大戰今天結束',
+      title: (name) => `${name}今天結束`,
       body: ({ askEnd }) => `大賽將在 ${ts(askEnd, 'R')} 結束，你還沒回覆要不要參加。`,
     },
     claim: {
-      title: '萌寵大戰可以領獎了',
+      title: (name) => `${name}可以領獎了`,
       body: ({ claimEnd }) =>
         `大賽已結束，請到金碟遊樂場找大賽記錄員領取獎勵。\n領取期限：${ts(claimEnd, 'f')}（${ts(claimEnd, 'R')}）\n領完請按「已領取」。`,
     },
     claim_remind: {
-      title: '萌寵大戰領獎最後一天',
+      title: (name) => `${name}領獎最後一天`,
       body: ({ claimEnd }) => `領獎期限在 ${ts(claimEnd, 'R')} 到期，你還沒按「已領取」。`,
     },
   },
   lottery: {
     open: {
-      title: '房屋抽籤申請期開始',
+      title: (name) => `${name}申請期開始`,
       body: ({ askEnd }) =>
         `申請期到 ${ts(askEnd, 'f')}（${ts(askEnd, 'R')}）截止。\n有參加抽籤請按「已參加」，不參加請按「忽略」。`,
     },
     open_remind: {
-      title: '房屋抽籤申請即將截止',
+      title: (name) => `${name}申請即將截止`,
       body: ({ askEnd }) => `申請期將在 ${ts(askEnd, 'R')} 截止，你還沒回覆要不要參加。`,
     },
     claim: {
-      title: '房屋抽籤結果公布',
+      title: (name) => `${name}結果公布`,
       body: ({ claimEnd }) =>
         `結果公布期到 ${ts(claimEnd, 'f')}（${ts(claimEnd, 'R')}）。\n請到門牌看板確認結果，中籤的話要在期限內辦完手續。處理完請按「已處理」。`,
     },
     claim_remind: {
-      title: '房屋抽籤公布期最後一天',
+      title: (name) => `${name}公布期最後一天`,
       body: ({ claimEnd }) => `公布期在 ${ts(claimEnd, 'R')} 結束，你還沒按「已處理」。`,
     },
   },
@@ -146,7 +147,7 @@ export function cyclePanel(cfg: EventConfig, stageId: string, cycleNo: number, u
   if (!stage) throw new Error(`未知的階段 ${cfg.event}/${stageId}`);
   const times = { askEnd: kindDeadline(cfg, cycleNo, 'ask'), claimEnd: kindDeadline(cfg, cycleNo, 'claim') };
   const text = TEXTS[cfg.event][stageId] ?? {
-    title: `${EVENT_LABEL[cfg.event]}通知`,
+    title: (name: string) => `${name}通知`,
     body: () => (stage.kind === 'ask' ? '要參加嗎？' : '記得去領取或處理。'),
   };
   const isRemind = Boolean(stage.after);
@@ -157,7 +158,7 @@ export function cyclePanel(cfg: EventConfig, stageId: string, cycleNo: number, u
           btn('忽略', cycleButtonId(cfg.event, cycleNo, 'skip', uid), ButtonStyle.SECONDARY),
         ]
       : [btn(CLAIM_LABEL[cfg.event], cycleButtonId(cfg.event, cycleNo, 'done', uid), ButtonStyle.SUCCESS)];
-  return panel(isRemind ? COLORS.remind : COLORS[cfg.event], text.title, text.body(times), buttons);
+  return panel(isRemind ? COLORS.remind : COLORS[cfg.event], text.title(eventName(cfg, cycleNo)), text.body(times), buttons);
 }
 
 /* ---------- 共用 ---------- */

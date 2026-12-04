@@ -4,7 +4,7 @@ import { verifyDiscordRequest } from '../discord/verify';
 import { WebhookReporter } from '../discord/webhook';
 import type { Env } from '../env';
 import { nowSec } from '../time';
-import { handleCommand } from './commands';
+import { handleAutocomplete, handleCommand } from './commands';
 import { handleComponent } from './components';
 import { ephemeral, parseAdminIds, type Deps } from './deps';
 
@@ -19,6 +19,8 @@ export async function dispatch(i: Interaction, deps: Deps): Promise<InteractionR
       return handleCommand(i, deps);
     case InteractionType.MESSAGE_COMPONENT:
       return handleComponent(i, deps);
+    case InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE:
+      return handleAutocomplete(i, deps);
     default:
       return ephemeral('不支援的互動類型。');
   }

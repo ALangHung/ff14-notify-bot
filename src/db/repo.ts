@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIGS, EVENTS, isEventId, parseStages, type EventConfig, type EventId } from '../domain/cycles';
+import { DEFAULT_CONFIGS, EVENTS, isEventId, parseStages, type Edition, type EventConfig, type EventId } from '../domain/cycles';
 import { initialFlags } from '../domain/leve';
 
 export interface UserRow {
@@ -31,10 +31,14 @@ interface EventConfigRow {
   anchor: number | null;
   period_sec: number;
   stages_json: string;
+  edition_no: number | null;
+  edition_ref: number | null;
 }
 
 export async function loadEventConfigs(db: D1Database): Promise<Map<EventId, EventConfig>> {
-  const { results } = await db.prepare('SELECT event, anchor, period_sec, stages_json FROM event_config').all<EventConfigRow>();
+  const { results } = await db
+    .prepare('SELECT event, anchor, period_sec, stages_json, edition_no, edition_ref FROM event_config')
+    .all<EventConfigRow>();
   const map = new Map<EventId, EventConfig>();
   for (const r of results) {
     if (!isEventId(r.event)) continue;
@@ -43,6 +47,10 @@ export async function loadEventConfigs(db: D1Database): Promise<Map<EventId, Eve
       anchor: r.anchor === null ? null : Number(r.anchor),
       periodSec: Number(r.period_sec),
       stages: parseStages(r.stages_json),
+      edition:
+        r.edition_no === null || r.edition_ref === null
+          ? null
+          : { no: Number(r.edition_no), ref: Number(r.edition_ref) },
     });
   }
   for (const e of EVENTS) {
@@ -59,6 +67,31 @@ export async function setEventAnchor(db: D1Database, event: EventId, anchor: num
        ON CONFLICT (event) DO UPDATE SET anchor = excluded.anchor, updated_at = excluded.updated_at`,
     )
     .bind(event, anchor, def.periodSec, JSON.stringify(def.stages), now)
+    .run();
+}
+
+/** 設定遊戲裡的屆數；event_config 必須已經有這個活動（設定 anchor 時會建立） */
+export async function setEventEdition(db: D1Database, event: EventId, edition: Edition, now: number): Promise<void> {
+  await db
+    .prepare('UPDATE event_config SET edition_no = ?2, edition_ref = ?3, updated_at = ?4 WHERE event = ?1')
+    .bind(event, edition.no, edition.ref, now)
+    .run();
+}
+
+export const SETTING_ADMIN_TZ = 'admin_tz';
+
+export async function getSetting(db: D1Database, key: string): Promise<string | null> {
+  const row = await db.prepare('SELECT value FROM settings WHERE key = ?1').bind(key).first<{ value: string }>();
+  return row?.value ?? null;
+}
+
+export async function setSetting(db: D1Database, key: string, value: string, now: number): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    )
+    .bind(key, value, now)
     .run();
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Budget } from '../src/budget';
 import { runCron } from '../src/cron/run';
-import { setCycleSub, setEventAnchor, ensureUser, upsertLeve } from '../src/db/repo';
+import { setCycleSub, setEventAnchor, setEventEdition, ensureUser, upsertLeve } from '../src/db/repo';
 import { cycleButtonId, leveClearId } from '../src/discord/panels';
 import { InteractionType, MessageFlags, ResponseType, type Interaction, type InteractionResponse } from '../src/discord/types';
 import { dispatch } from '../src/interactions/handler';
@@ -146,7 +146,7 @@ describe('理符提醒', () => {
   });
 });
 
-describe('萌寵大戰', () => {
+describe('萌寵之王大賽', () => {
   const A = Date.UTC(2026, 11, 1, 8, 0) / 1000;
 
   async function init() {
@@ -164,23 +164,23 @@ describe('萌寵大戰', () => {
 
     await cron(A + 30);
     await cron(A + 90);
-    expect(discord.titlesFor('u1')).toEqual(['萌寵大戰開始了']);
+    expect(discord.titlesFor('u1')).toEqual(['萌寵之王大賽開始了']);
 
     // u2 已參加、u3 忽略、u1 不回覆
     await click('u2', cycleButtonId('verminion', 0, 'join', 'u2'), A + 3600);
     await click('u3', cycleButtonId('verminion', 0, 'skip', 'u3'), A + 3600);
 
     await cron(A + 2 * DAY + 30); // 結束當天：只提醒沒回覆的人
-    expect(discord.titlesFor('u1')).toEqual(['萌寵大戰開始了', '萌寵大戰今天結束']);
-    expect(discord.titlesFor('u2')).toEqual(['萌寵大戰開始了']);
-    expect(discord.titlesFor('u3')).toEqual(['萌寵大戰開始了']);
+    expect(discord.titlesFor('u1')).toEqual(['萌寵之王大賽開始了', '萌寵之王大賽今天結束']);
+    expect(discord.titlesFor('u2')).toEqual(['萌寵之王大賽開始了']);
+    expect(discord.titlesFor('u3')).toEqual(['萌寵之王大賽開始了']);
 
     await cron(A + 3 * DAY + 30); // 開始領獎：只發給已參加的人
-    expect(discord.titlesFor('u2')).toEqual(['萌寵大戰開始了', '萌寵大戰可以領獎了']);
+    expect(discord.titlesFor('u2')).toEqual(['萌寵之王大賽開始了', '萌寵之王大賽可以領獎了']);
     expect(discord.titlesFor('u1')).toHaveLength(2);
 
     await cron(A + 7 * DAY + 30); // 最後一天
-    expect(discord.titlesFor('u2')).toEqual(['萌寵大戰開始了', '萌寵大戰可以領獎了', '萌寵大戰領獎最後一天']);
+    expect(discord.titlesFor('u2')).toEqual(['萌寵之王大賽開始了', '萌寵之王大賽可以領獎了', '萌寵之王大賽領獎最後一天']);
 
     const done = await click('u2', cycleButtonId('verminion', 0, 'done', 'u2'), A + 7 * DAY + 100);
     expect(statusText(done)).toContain('已登記完成');
@@ -191,6 +191,14 @@ describe('萌寵大戰', () => {
     ]);
   });
 
+  it('設定次數後，通知標題顯示第幾次，下一屆自動加 1', async () => {
+    const { db, discord, cron } = await init();
+    await setEventEdition(db, 'verminion', { no: 829, ref: A + 1 }, A);
+    await cron(A + 30);
+    await cron(A + 8 * DAY + 30);
+    expect(discord.titlesFor('u1')).toEqual(['第829次萌寵之王大賽開始了', '第830次萌寵之王大賽開始了']);
+  });
+
   it('提早按已領取就不會收到最後一天提醒', async () => {
     const { discord, cron, click } = await init();
     await cron(A + 30);
@@ -198,7 +206,7 @@ describe('萌寵大戰', () => {
     await cron(A + 3 * DAY + 30);
     await click('u2', cycleButtonId('verminion', 0, 'done', 'u2'), A + 3 * DAY + 100);
     await cron(A + 7 * DAY + 30);
-    expect(discord.titlesFor('u2')).toEqual(['萌寵大戰開始了', '萌寵大戰可以領獎了']);
+    expect(discord.titlesFor('u2')).toEqual(['萌寵之王大賽開始了', '萌寵之王大賽可以領獎了']);
   });
 
   it('活動中途才訂閱：馬上收到開始通知，但不會同時收到提醒', async () => {
@@ -206,7 +214,7 @@ describe('萌寵大戰', () => {
     await ensureUser(db, 'late', A);
     await setCycleSub(db, 'late', 'verminion', true, A + 2 * DAY + 3600);
     await cron(A + 2 * DAY + 3660);
-    expect(discord.titlesFor('late')).toEqual(['萌寵大戰開始了']);
+    expect(discord.titlesFor('late')).toEqual(['萌寵之王大賽開始了']);
   });
 
   it('報名期過後按已參加會被拒絕', async () => {

@@ -4,12 +4,14 @@ export const InteractionType = {
   PING: 1,
   APPLICATION_COMMAND: 2,
   MESSAGE_COMPONENT: 3,
+  APPLICATION_COMMAND_AUTOCOMPLETE: 4,
 } as const;
 
 export const ResponseType = {
   PONG: 1,
   CHANNEL_MESSAGE: 4,
   UPDATE_MESSAGE: 7,
+  AUTOCOMPLETE_RESULT: 8,
 } as const;
 
 export const MessageFlags = {
@@ -86,6 +88,8 @@ export interface CommandOption {
   type: number;
   value?: string | number | boolean;
   options?: CommandOption[];
+  /** 自動完成時，使用者正在輸入的那個選項 */
+  focused?: boolean;
 }
 
 export interface Interaction {
@@ -110,9 +114,15 @@ export interface Interaction {
   };
 }
 
+export interface AutocompleteChoice {
+  name: string;
+  value: string | number;
+}
+
 export interface InteractionResponse {
   type: number;
-  data?: MessageBody;
+  /** 自動完成的回應只有 choices */
+  data?: MessageBody & { choices?: AutocompleteChoice[] };
 }
 
 export function interactionUserId(i: Interaction): string | null {

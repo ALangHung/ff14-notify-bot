@@ -5,10 +5,10 @@ FF14 的 Discord 通知機器人，部署在 Cloudflare Workers。使用者在�
 | 通知 | 時機 | 面板按鈕 |
 |---|---|---|
 | **理符配給次數** | 每次發放（台灣時間 08:00、20:00）後，推算次數第一次達到門檻時；到 90 時再發一次 | 已清除（次數歸零） |
-| **萌寵大戰** | 大賽開始；結束當天還沒回覆的人再提醒一次；開始領獎時通知已參加的人；領獎最後一天還沒按已領取的人再提醒 | 已參加／忽略、已領取 |
+| **萌寵之王大賽** | 大賽開始；結束當天還沒回覆的人再提醒一次；開始領獎時通知已參加的人；領獎最後一天還沒按已領取的人再提醒 | 已參加／忽略、已領取 |
 | **房屋抽籤** | 申請期開始；申請結束前一天還沒回覆的人再提醒；結果公布時通知已參加的人；公布期最後一天還沒按已處理的人再提醒 | 已參加／忽略、已處理 |
 
-時間週期暫時以國際版為準：理符每 12 小時加 3 次、上限 100；萌寵大戰 8 天一輪、開放 3 天；房屋抽籤 9 天一輪（申請 5 天、公布 4 天）。
+時間週期暫時以國際版為準：理符每 12 小時加 3 次、上限 100；萌寵之王大賽 8 天一輪、開放 3 天；房屋抽籤 9 天一輪（申請 5 天、公布 4 天）。
 
 ## 架構
 
@@ -95,10 +95,15 @@ src/
    如果 `.dev.vars` 有填 `DISCORD_GUILD_ID`，要先邀請機器人再註冊指令，否則會出現 403 Missing Access。
 10. **設定活動起算時間**（只有 `ADMIN_USER_IDS` 裡的使用者可以用）：
     ```
-    /admin anchor event:萌寵大戰 start:2026-12-05 16:00
-    /admin anchor event:房屋抽籤 start:2026-12-06 23:00
+    /admin anchor event:萌寵之王大賽 start:2026/12/7 0:00 timezone:Asia/Tokyo
+    /admin anchor event:房屋抽籤 start:2026/12/5 0:00 timezone:Asia/Tokyo
+    /admin edition number:828
+    /admin timezone tz:Asia/Tokyo
     ```
-    `start` 是任一屆的開始時間，沒寫時區時視為台灣時間。用 `/admin show` 確認本屆各階段的時間，用 `/admin test-dm` 確認機器人可以私訊你。
+    - `start` 是任一屆的開始時間，照遊戲裡顯示的時間填。日期可以用 `/` 或 `-` 分隔，月、日、時不用補零（`2026/12/7 0:00` 和 `2026-12-07 00:00` 都可以），不存在的日期時間會被拒絕。遊戲顯示的「地球時間」是電腦的當地時間，所以 `timezone` 要選電腦所在的時區；沒填時視為台灣時間（`Asia/Taipei`）。`timezone` 有自動完成，可以輸入 `tokyo`、`東京` 搜尋。
+    - `/admin edition` 設定**本屆**（目前這一輪，包含比賽結束後的領獎期間）是第幾次萌寵之王大賽，之後每屆自動加 1，通知標題會顯示「第829次萌寵之王大賽開始了」。要先設定起算時間才能設定次數。
+    - `/admin timezone` 只改變 `/admin` 回覆裡的時間顯示，預設台灣時間。使用者收到的通知和回覆一律用 Discord 時間戳記，會自動顯示成每個人的當地時間。
+    - 用 `/admin show` 確認本屆各階段的時間，用 `/admin test-dm` 確認機器人可以私訊你。
 
 ## 指令
 
@@ -108,18 +113,32 @@ src/
 | `/leve set current` | 修正目前次數（門檻不變） |
 | `/leve status` | 查看推算次數，面板上可以清除 |
 | `/leve off` | 取消理符提醒 |
-| `/verminion on`、`/verminion off` | 訂閱或取消萌寵大戰通知 |
+| `/verminion on`、`/verminion off` | 訂閱或取消萌寵之王大賽通知 |
 | `/lottery on`、`/lottery off` | 訂閱或取消房屋抽籤通知 |
 | `/status` | 查看自己的所有訂閱；上次私訊失敗時會提示原因 |
-| `/admin anchor`、`/admin show`、`/admin test-dm` | 管理指令，只有 `ADMIN_USER_IDS` 裡的使用者可以執行，伺服器和私訊都能用。伺服器裡的指令選單預設只有「管理伺服器」權限的人看得到；私訊裡所有人都看得到，但不在名單內的人執行會被拒絕 |
+| `/admin anchor`、`/admin edition`、`/admin timezone`、`/admin show`、`/admin test-dm` | 管理指令，只有 `ADMIN_USER_IDS` 裡的使用者可以執行，伺服器和私訊都能用。伺服器裡的指令選單預設只有「管理伺服器」權限的人看得到；私訊裡所有人都看得到，但不在名單內的人執行會被拒絕 |
 
 所有指令都註冊成全域指令時，伺服器頻道和機器人的私訊裡都能用（`.dev.vars` 的 `DISCORD_GUILD_ID` 留空）。
 
 所有指令的回覆只有使用者自己看得到。
 
+## 更新已部署的機器人
+
+程式更新後依序執行：套用新的 migration、部署、重新註冊指令（指令的名稱、說明或參數有改時才需要註冊，但多跑一次沒有影響）。
+
+```powershell
+npm run db:migrate:remote
+```
+```powershell
+npm run deploy
+```
+```powershell
+npm run register
+```
+
 ## 調整週期
 
-週期設定存在 D1 的 `event_config` 資料表（`period_sec`、`stages_json`，單位為秒），起算時間用 `/admin anchor` 修改。要改週期長度或各階段時間時，用 SQL 更新後即可生效，不需要重新部署。例如把萌寵大戰改成 7 天一輪：
+週期設定存在 D1 的 `event_config` 資料表（`period_sec`、`stages_json`，單位為秒），起算時間用 `/admin anchor` 修改。要改週期長度或各階段時間時，用 SQL 更新後即可生效，不需要重新部署。例如把萌寵之王大賽改成 7 天一輪：
 
 ```powershell
 npx wrangler d1 execute ff14-notify --remote --command "UPDATE event_config SET period_sec = 604800 WHERE event = 'verminion'"
@@ -170,5 +189,5 @@ npm run dev
 ## 尚待確認
 
 - 繁中版的週期與重置時間是否和國際版相同。
-- 萌寵大戰的週期（8 天一輪、開放 3 天）和領獎期限（暫定到下一屆開始）。
+- 萌寵之王大賽的週期（8 天一輪、開放 3 天）和領獎期限（暫定到下一屆開始）。
 - 房屋抽籤未中籤的退款期限（目前不處理）。

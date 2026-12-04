@@ -2,7 +2,7 @@
  * 測試輔助：用 Node 內建的 node:sqlite 模擬 D1（同樣是 SQLite），
  * 以及假的 Discord API 與錯誤回報。
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { Budget } from '../src/budget';
 import type { ApiResult, DiscordApi } from '../src/discord/rest';
@@ -77,7 +77,10 @@ export class ShimD1 {
 
 export function createDb(): { shim: ShimD1; db: D1Database } {
   const shim = new ShimD1();
-  shim.raw.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
+    shim.raw.exec(readFileSync(new URL(f, dir), 'utf8'));
+  }
   return { shim, db: shim as unknown as D1Database };
 }
 
